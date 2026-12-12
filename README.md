@@ -151,7 +151,22 @@ WantedBy=multi-user.target
 
 实测结果：单房间 110 秒采集到 3377 条消息、246 帧，在线 46.1 万，点赞 5094 万，均值 47.0 万 < 峰值 47.7 万，口径自洽。
 
-## 10. 完全没有服务器：GitHub Actions + Pages（快照模式）
+## 10. 静态托管 + 本机推送（推荐组合）
+
+> 实测结论：**GitHub Actions 的机器采集不了**。它是海外机房 IP，抖音不给它推 WebSocket 帧
+> （45 秒 0 帧），所以 `status.yml` 已移除。正确做法：采集留在能访问抖音的机器上，
+> 只把结果推给免费的 Pages。
+
+```
+python3 collector/collector.py --room <房间号> --chrome-path /usr/bin/chromium &
+python3 app/main.py --port 8787 &
+GH_TOKEN=<token> python3 tools/publish.py     # 建议每 5 分钟跑一次
+```
+
+`tools/publish.py` 读本机 `/api/snapshot`，写 `docs/data/latest.json`、`history.json`，
+用 GitHub Contents API 提交，Pages 一分钟内自动重新发布；网址永久固定。
+
+## 10b. 早先的 GitHub Actions 方案（已被上面的方案取代）
 
 不用买服务器、不用开电脑，只要一个 GitHub 账号。原理是让 GitHub 的免费机器每 10 分钟替你跑一次采集，把结果提交成 JSON，页面是纯静态的，直接由 Pages 托管。
 
