@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""把本机看板的最新快照发布到 GitHub Pages 仓库。
+
+为什么不在 GitHub Actions 里采集：Actions 的机器在海外机房，抖音不给它推 WebSocket 帧
+（实测 45 秒 0 帧）。所以采集留在能访问抖音的机器上，只把结果推到 Pages。
+
+用法：
+    GH_TOKEN=ghp_xxx python3 tools/publish.py
+"""
+import argparse
+import base64
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+API_GH = "https://api.github.com"
+
+
+def gh(method, path, token, payload=None):
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(API_GH + path, data=data, method=method)
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("X-GitHub-Api-Version", "2022-11-28")
+    req.add_header("User-Agent", "live-status-publisher")
+    if data:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = r.read().decode()
+            return r.status, (json.loads(body) if body else {})
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode()
+        try:
+            return exc.code, json.loads(body)
+        except Exception:
+            return exc.code, {"raw": body}
+
+
+def put_file(token, repo, path, content: bytes, message):
+    code, cur = gh("GET", f"/repos/{repo}/contents/{path}", token)
+    sha = cur.get("sha") if code == 200 else None
+    payload = {"message": message, "content": base64.b64encode(content).decode(), "branch": "main"}
+    if sha:
+        payload["sha"] = sha
+    return gh("PUT", f"/repos/{repo}/contents/{path}", token, payload)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default="Abc10369/live-status")
+    ap.add_argument("--api", default="http://127.0.0.1:8787")
+    ap.add_argument("--keep", type=int, default=288)
+    args = ap.parse_args()
+
+    token = os.getenv("GH_TOKEN") or ""
+    if not token:
+        print("缺少 GH_TOKEN", file=sys.stderr)
+        return 2
+
+    with urllib.request.urlopen(args.api + "/api/snapshot", timeout=20) as r:
+        payload = json.loads(r.read().decode())
+
+    if not payload.get("room", {}).get("online_count"):
+        print("快照没有在线人数，跳过本次发布")
+        return 0
+
+    payload["viewer_series"] = payload.get("viewer_series", [])[-120:]
+    payload["generated_at"] = int(time.time())
+    payload["mode"] = "snapshot"
+
+    hist_path = os.path.join(ROOT, "docs", "data", "history.json")
+    hist = []
+    if os.path.exists(hist_path):
+        try:
+            hist = json.load(open(hist_path, encoding="utf-8"))
+        except Exception:
+            hist = []
+
+    r0 = payload["room"]
+    if hist and payload["generated_at"] - hist[-1].get("t", 0) < 120:
+        hist.pop()      # 手动补推会撞点，去掉上一条再写，避免重复采样
+    hist.append({
+        "t": payload["generated_at"],
+        "online": int(r0.get("online_count") or 0),
+        "likes": int(r0.get("like_count") or 0),
+        "peak": int(payload.get("metrics", {}).get("peak_online") or 0),
+        "is_live": bool(r0.get("is_live")),
+    })
+    hist = hist[-args.keep:]
+    json.dump(hist, open(hist_path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+
+    latest_bytes = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    hist_bytes = json.dumps(hist, ensure_ascii=False, separators=(",", ":")).encode()
+    stamp = time.strftime("%Y-%m-%d %H:%M")
+
+    c1, _ = put_file(token, args.repo, "docs/data/latest.json", latest_bytes, f"snapshot {stamp}")
+    c2, _ = put_file(token, args.repo, "docs/data/history.json", hist_bytes, f"history {stamp}")
+    print(f"latest={c1} history={c2} online={r0.get('online_count')} points={len(hist)}")
+    return 0 if c1 in (200, 201) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

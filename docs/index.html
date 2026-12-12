@@ -107,8 +107,14 @@
     $("anchor").textContent = room.anchor_name || "未知主播";
     $("roomLine").textContent = "房间号 " + (room.web_rid || "—") + " · " +
       (p.mode === "snapshot" ? "定时快照" : "实时采集");
-    $("livePill").textContent = room.is_live ? "直播中" : "未开播";
-    $("livePill").className = "pill" + (room.is_live ? " live" : "");
+    const sampledAt = Number((p.upstream || {}).updated_at || p.generated_at || 0);
+    const lagMin = sampledAt ? Math.round((Date.now() / 1000 - sampledAt) / 60) : 9999;
+    const stale = lagMin > 10;
+    $("livePill").textContent = stale ? "数据延迟" : (room.is_live ? "直播中" : "未开播");
+    $("livePill").className = "pill" + (!stale && room.is_live ? " live" : "");
+    if (stale) {
+      $("sync").textContent = "最后采样 " + (lagMin > 120 ? Math.round(lagMin / 60) + " 小时前" : lagMin + " 分钟前");
+    }
     $("online").textContent = human(room.online_count);
     $("onlineAt").textContent = p.generated_at ? "采集于 " + mmddhhmm(p.generated_at) : "—";
     $("sync").textContent = p.generated_at ? "更新 " + mmddhhmm(p.generated_at) : "无数据";
