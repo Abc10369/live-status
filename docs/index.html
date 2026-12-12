@@ -37,6 +37,17 @@
   .row:first-child { border-top: 0; }
   .row b { font-weight: 600; }
   .empty { color: #6f7a88; font-size: 12.5px; padding: 10px 0; }
+  .sess {
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left;
+    background: transparent; border: 0; border-top: 1px solid rgba(255,255,255,.05);
+    color: #e8ecf2; font: inherit; padding: 10px 0; cursor: pointer;
+  }
+  .sess:first-child { border-top: 0; }
+  .sess:hover { background: rgba(255,255,255,.03); }
+  .sess .when { font-size: 13px; }
+  .sess .nums { grid-column: 1 / 2; font-size: 12px; color: #8b95a3; }
+  .sess .dur { grid-column: 2 / 3; grid-row: 1 / 3; align-self: center; font-size: 12px; color: #6f7a88; }
+  .sess b { color: #e8ecf2; font-weight: 600; }
   @media (max-width: 720px) {
     .grid { grid-template-columns: repeat(2, 1fr); }
     .big .v { font-size: 34px; }
@@ -73,12 +84,21 @@
   <div class="panel">
     <div class="head"><h2>在线人数走势</h2><span class="muted" id="chartMeta">—</span></div>
     <canvas id="chart"></canvas>
-    <div class="foot">每个点是采集器跑一次的结果；GitHub Actions 每 10 分钟触发一次，所以横轴粒度是 10 分钟。</div>
+    <div class="foot">本场曲线，开播时归零重算；上一场的曲线在下面「历史场次」里随时可回看。</div>
   </div>
 
   <div class="panel">
     <div class="head"><h2>最近采样</h2><span class="muted" id="countMeta">—</span></div>
     <div id="list"></div>
+  </div>
+
+  <div class="panel">
+    <div class="head"><h2>历史场次</h2><span class="muted" id="sessMeta">—</span></div>
+    <div id="sessList"><div class="empty">加载中…</div></div>
+    <div id="sessDetail" hidden>
+      <div class="head" style="margin-top:14px"><h2 id="sessTitle">—</h2><span class="muted" id="sessStats">—</span></div>
+      <canvas id="sChart" style="height:200px"></canvas>
+    </div>
   </div>
 </div>
 
@@ -139,8 +159,7 @@
     $("avgSub").textContent = "P50 " + human(m.p50_online) + " · P90 " + human(m.p90_online);
   }
 
-  function draw(pts) {
-    const canvas = $("chart");
+  function draw(canvas, pts) {
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     canvas.width = Math.round(w * dpr);
@@ -153,7 +172,7 @@
       ctx.font = "12px -apple-system, PingFang SC, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("还没有采样点", w / 2, h / 2);
-      $("chartMeta").textContent = "0 点";
+      if (canvas.id === "chart") $("chartMeta").textContent = "0 点";
       return;
     }
     const pad = { l: 54, r: 14, t: 14, b: 24 };
@@ -199,8 +218,9 @@
     ctx.fillText(hhmm(pts[li].t), w - pad.r, pad.t + ih + 6);
 
     const span = pts[li].t - pts[0].t;
-    $("chartMeta").textContent = pts.length + " 点 · 跨度 " +
+    const label = pts.length + " 点 · 跨度 " +
       (span >= 3600 ? (span / 3600).toFixed(1) + " 小时" : Math.max(1, Math.round(span / 60)) + " 分钟");
+    if (canvas.id === "chart") $("chartMeta").textContent = label;
   }
 
   function renderList(pts) {
@@ -214,16 +234,55 @@
     ).join("");
   }
 
+  function dur(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    return h ? h + " 小时 " + m + " 分" : Math.max(1, m) + " 分钟";
+  }
+
+  function renderSessions(data) {
+    const list = (data && data.sessions) || [];
+    $("sessMeta").textContent = list.length ? list.length + " 场已归档" : "暂无归档";
+    if (!list.length) {
+      $("sessList").innerHTML = '<div class="empty">还没有已归档的场次，本场结束后会自动出现。</div>';
+      return;
+    }
+    $("sessList").innerHTML = list.map((s, i) => {
+      const live = !s.is_final;
+      return '<button class="sess" data-i="' + i + '">' +
+        '<span class="when">' + mmddhhmm(s.start_ts) + (live ? " · 进行中" : "") + "</span>" +
+        '<span class="nums">峰值 <b>' + human(s.peak_online) + "</b> · 平均 " + human(s.avg_online) +
+        " · 点赞 +" + human(s.like_gain) + "</span>" +
+        '<span class="dur">' + dur(s.duration_sec) + "</span>" +
+        "</button>";
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll(".sess"), (btn) => {
+      btn.addEventListener("click", () => {
+        const s = list[Number(btn.dataset.i)];
+        $("sessDetail").hidden = false;
+        $("sessTitle").textContent = "回看 " + mmddhhmm(s.start_ts) + " 起的这一场";
+        $("sessStats").textContent = "峰值 " + human(s.peak_online) + " · 平均 " + human(s.avg_online) +
+          " · 时长 " + dur(s.duration_sec) + " · 点赞 +" + human(s.like_gain);
+        draw($("sChart"), (s.series || []).map((p) => ({ t: p[0], online: p[1], likes: p[2] })));
+        $("sessDetail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    });
+  }
+
   async function load() {
     try {
       const bust = "?t=" + Date.now();
-      const [latest, hist] = await Promise.all([
+      const [latest, hist, sess] = await Promise.all([
         fetch("./data/latest.json" + bust).then((r) => r.json()),
         fetch("./data/history.json" + bust).then((r) => r.json()).catch(() => []),
+        fetch("./data/sessions.json" + bust).then((r) => r.json()).catch(() => null),
       ]);
-      renderLatest(latest, hist);
-      draw(hist);
-      renderList(hist);
+      renderSessions(sess);
+      const curS = Number(((latest.room || {}).live_since_ts) || 0);
+      const curHist = curS ? hist.filter((p) => Number(p.s || 0) === curS) : hist;
+      renderLatest(latest, curHist);
+      draw($("chart"), curHist);
+      renderList(curHist);
     } catch (e) {
       $("sync").textContent = "还没数据";
     }

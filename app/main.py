@@ -7,6 +7,7 @@
     GET /api/snapshot     当前快照，支持 ETag / If-None-Match
     GET /api/stream       SSE，数据变化时推一份快照
     GET /api/history      历史场次
+    GET /api/sessions     场次档案（含每场走势）
     GET /healthz          健康检查
 """
 import argparse
@@ -105,6 +106,8 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_stream(query)
         elif path == "/api/history":
             self.handle_history(query)
+        elif path == "/api/sessions":
+            self.handle_sessions(query)
         elif path == "/healthz":
             self.handle_health()
         elif path in ("/", "/index.html"):
@@ -144,6 +147,41 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             conn.close()
         self._send_json({"ok": True, "sessions": sessions})
+
+    def handle_sessions(self, query):
+        """每个场次一份档案：起止时间、峰值、均值、点赞增量、走势曲线。"""
+        limit = int((query.get("limit") or ["20"])[0])
+        conn = db()
+        try:
+            sessions = store.list_sessions(conn, None, limit=min(limit, 100))
+            out = []
+            for s in sessions:
+                start = int(s["start_ts"])
+                end = int(s["end_ts"] or time.time())
+                rows = store.load_range(conn, s["room_id"], start, end)
+                pts = [[r[0], r[1], r[2]] for r in rows]
+                if len(pts) > 120:                      # 回看曲线收紧到 120 点，手机不吃力
+                    step = len(pts) / 120.0
+                    pts = [pts[int(i * step)] for i in range(120)] + [pts[-1]]
+                like_first = rows[0][2] if rows else 0
+                like_last = rows[-1][2] if rows else 0
+                out.append({
+                    "start_ts": start,
+                    "end_ts": s["end_ts"],
+                    "duration_sec": max(0, end - start),
+                    "live_sec": int(s.get("live_sec") or 0),
+                    "peak_online": int(s.get("peak_online") or 0),
+                    "avg_online": int(s.get("avg_online") or 0),
+                    "like_gain": max(0, like_last - like_first),
+                    "like_end": like_last,
+                    "sample_count": int(s.get("sample_count") or len(rows)),
+                    "is_final": int(s.get("is_final") or 0),
+                    "anchor_name": s.get("anchor_name") or "",
+                    "series": pts,
+                })
+        finally:
+            conn.close()
+        self._send_json({"ok": True, "sessions": out})
 
     def handle_health(self):
         payload, updated_at = build_snapshot()

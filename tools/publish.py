@@ -41,9 +41,25 @@ def gh(method, path, token, payload=None):
             return exc.code, {"raw": body}
 
 
-def put_file(token, repo, path, content: bytes, message):
+def get_raw(token, repo, path):
+    req = urllib.request.Request(f"{API_GH}/repos/{repo}/contents/{path}", method="GET")
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/vnd.github.raw")
+    req.add_header("User-Agent", "live-status-publisher")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.read()
+    except Exception:
+        return None
+
+
+def put_file(token, repo, path, content: bytes, message, only_if_changed=False):
     code, cur = gh("GET", f"/repos/{repo}/contents/{path}", token)
     sha = cur.get("sha") if code == 200 else None
+    if only_if_changed:
+        old = get_raw(token, repo, path)      # 内容没变就别提交，免得仓库被塞满
+        if old == content:
+            return 204, {}
     payload = {"message": message, "content": base64.b64encode(content).decode(), "branch": "main"}
     if sha:
         payload["sha"] = sha
@@ -88,6 +104,9 @@ def main():
             hist = []
 
     r0 = payload["room"]
+    cur_session = int(r0.get("live_since_ts") or 0)
+    if hist and int(hist[-1].get("s") or 0) != cur_session:
+        hist = []          # 开播了，上一场的点已经归档到 sessions.json
     if hist and payload["generated_at"] - hist[-1].get("t", 0) < 120:
         hist.pop()      # 手动补推会撞点，去掉上一条再写，避免重复采样
     hist.append({
@@ -96,6 +115,7 @@ def main():
         "likes": int(r0.get("like_count") or 0),
         "peak": int(payload.get("metrics", {}).get("peak_online") or 0),
         "is_live": bool(r0.get("is_live")),
+        "s": cur_session,
     })
     hist = hist[-args.keep:]
 
@@ -105,7 +125,18 @@ def main():
 
     c1, _ = put_file(token, args.repo, "docs/data/latest.json", latest_bytes, f"snapshot {stamp}")
     c2, _ = put_file(token, args.repo, "docs/data/history.json", hist_bytes, f"history {stamp}")
-    print(f"latest={c1} history={c2} online={r0.get('online_count')} points={len(hist)}")
+    # 场次档案：每场一条，含走势，手机上可随时回看
+    try:
+        with urllib.request.urlopen(args.api + "/api/sessions?limit=30", timeout=30) as r:
+            sess = json.loads(r.read().decode())
+        sess["generated_at"] = int(time.time())
+        sess_bytes = json.dumps(sess, ensure_ascii=False, separators=(",", ":")).encode()
+        c3, _ = put_file(token, args.repo, "docs/data/sessions.json", sess_bytes,
+                         "sessions", only_if_changed=True)
+    except Exception as exc:
+        c3 = f"skip({exc.__class__.__name__})"
+
+    print(f"latest={c1} history={c2} sessions={c3} online={r0.get('online_count')} points={len(hist)}")
     return 0 if c1 in (200, 201) else 1
 
 

@@ -140,3 +140,14 @@ def load_samples(conn, room_id, start_ts=0, limit=5000):
         (room_id, start_ts, limit),
     ).fetchall()
     return [dict(r) for r in reversed(rows)]
+
+def load_range(conn, room_id, start_ts, end_ts=None):
+    """取某场次区间内的采样点（升序），用于回看某一场的走势。"""
+    sql = ("SELECT ts, online, likes FROM samples"
+           " WHERE room_id=? AND ts>=?")
+    args = [room_id, int(start_ts)]
+    if end_ts:
+        sql += " AND ts<=?"
+        args.append(int(end_ts))
+    sql += " ORDER BY ts ASC"
+    return [tuple(r) for r in conn.execute(sql, args).fetchall()]
