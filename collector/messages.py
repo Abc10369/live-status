@@ -1,7 +1,7 @@
 """业务消息字段抽取。
 
 字段号是 2026-12-12 在线上真实帧里测出来的，客户端升级后可能变；
-变了就用 collector/inspect.py 重新打印一遍再改这里。
+变了就用 collector/field_probe.py 重新打印一遍再改这里。
 
 WebcastRoomStatsMessage（每秒推一次，最可靠的在线人数来源）
     f5 / f9  varint  在线人数（两个字段值相同）

@@ -6,7 +6,7 @@
 """
 import re
 
-from collector.numbers import parse_number
+from collector.numfmt import parse_number
 
 _NUM = r"([0-9][0-9,\.]*\s*[万wW亿kK]?)"
 

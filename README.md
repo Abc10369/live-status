@@ -50,7 +50,7 @@ collector/
   messages.py      从业务消息里抽在线人数/场内人数/点赞（字段号实测，见第 9 节）
   page_scrape.py   从页面文本里抠在线人数/点赞/场观/标题
   aggregator.py    采样点聚合：峰值、分位、速率、场次统计
-  inspect.py       探测业务消息的字段号，用于扩展精确解析
+  field_probe.py   探测业务消息的字段号，用于扩展精确解析
   config.py / numbers.py
 app/main.py        HTTP 服务：/api/snapshot、/api/stream(SSE)、/api/history、/healthz
 web/               index.html + app.css + app.js
@@ -86,7 +86,7 @@ Chromium(真实页面) ─ WebSocket帧 ─▶ proto.py 解出 method ─▶ 计
 业务消息体默认只做 method 计数。要取礼物名、PK 比分这类字段，先现测字段号：
 
 ```bash
-python3 collector/inspect.py --room 615189692839 --method WebcastRoomUserSeqMessage --seconds 60
+python3 collector/field_probe.py --room 615189692839 --method WebcastRoomUserSeqMessage --seconds 60
 ```
 
 输出是 `field 2 varint 542859` 这样的字段表，把字段号写进自己的解析函数，在 `handle_frame` 里按 method 分发即可。**不要照抄网上的旧 proto**，字段号随客户端版本会变。
@@ -125,7 +125,7 @@ WantedBy=multi-user.target
 - **页面改版会打脸**：在线人数靠文本正则，改版就抓不到。看到「数据停滞」先打开 `--headful` 看页面长什么样，改 `page_scrape.py` 里的正则。
 - **平台限流**：大场次平台本身会抽样下发，你的数字只能是实采下限。
 - **验证/风控**：无头环境容易吃验证码，靠持久化 profile 减少触发；真被拦了只能人工过一次。
-- **字段漂移**：`inspect.py` 就是为这个准备的，解析失败率突增先怀疑版本变了。
+- **字段漂移**：`field_probe.py` 就是为这个准备的，解析失败率突增先怀疑版本变了。
 - **单机单房间**：一个浏览器一个房间，多房间要拆多进程，共用一份 SQLite（WAL 支持一写多读）。
 - **合规**：网页接口不在开放平台许可范围内，自己做看板自己看问题不大，做成对外产品有风险；对外展示必须隐去用户 ID、给昵称打码，不要公开主播收入类数据。要商业化就走抖音开放平台的直播数据/小玩法能力，拿主播授权。
 

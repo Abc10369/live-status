@@ -6,7 +6,7 @@
                └─ Message { method=1, payload=2 }
 
 业务消息体（礼物 / 点赞 / PK ...）保留原始字节，默认只做 method 计数，
-需要精确字段时用 inspect.py 打印字段号，再按需扩展。
+需要精确字段时用 field_probe.py 打印字段号，再按需扩展。
 """
 import gzip
 

@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from collector.aggregator import Aggregator
-from collector.numbers import parse_number
+from collector.numfmt import parse_number
 from collector.page_scrape import scrape
 from collector.proto import build_frame, decode_frame
 

@@ -2,7 +2,7 @@
 import time
 from collections import Counter, deque
 
-from collector.numbers import human
+from collector.numfmt import human
 
 
 def _percentile(values, pct):

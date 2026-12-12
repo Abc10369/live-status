@@ -1,7 +1,7 @@
 """原始消息探测：把某一类业务消息的字段号打出来，方便扩展精确字段。
 
 用法：
-    python3 collector/inspect.py --room 615189692839 --method WebcastRoomUserSeqMessage --seconds 60
+    python3 collector/field_probe.py --room 615189692839 --method WebcastRoomUserSeqMessage --seconds 60
 
 输出示例：
     WebcastRoomUserSeqMessage  payload=312B
