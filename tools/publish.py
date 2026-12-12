@@ -70,6 +70,12 @@ def main():
         return 0
 
     payload["viewer_series"] = payload.get("viewer_series", [])[-120:]
+    # 采集机没在跑（或抖音停止推帧）时不要让页面一直挂着"直播中"
+    sampled = int((payload.get("upstream") or {}).get("updated_at") or 0)
+    if sampled and time.time() - sampled > 600:
+        payload["room"]["is_live"] = False
+        payload["stale"] = True
+
     payload["generated_at"] = int(time.time())
     payload["mode"] = "snapshot"
 
@@ -92,7 +98,6 @@ def main():
         "is_live": bool(r0.get("is_live")),
     })
     hist = hist[-args.keep:]
-    json.dump(hist, open(hist_path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
     latest_bytes = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     hist_bytes = json.dumps(hist, ensure_ascii=False, separators=(",", ":")).encode()
