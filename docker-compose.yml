@@ -1,0 +1,30 @@
+services:
+  collector:
+    build: .
+    command: ["python3", "collector/collector.py"]
+    environment:
+      ROOM: ${ROOM:-615189692839}
+      INTERVAL: ${INTERVAL:-5}
+      DB_PATH: /app/data/live.db
+      HEADLESS: "1"
+    volumes:
+      - ./data:/app/data
+    shm_size: "1gb"          # Chromium 需要，默认 64MB 会崩
+    restart: unless-stopped
+
+  web:
+    build: .
+    command: ["python3", "app/main.py", "--port", "8787"]
+    environment:
+      DB_PATH: /app/data/live.db
+      STALE_SEC: ${STALE_SEC:-90}
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8787/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<title>直播间实时看板</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="dot" id="liveDot"></span>
+    <strong>实时看板</strong>
+    <span class="pill" id="livePill">核对中</span>
+  </div>
+  <div class="sync">
+    <span class="pill" id="syncPill">连接中…</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="room">
+    <div class="room-main">
+      <h1 id="anchorName">--</h1>
+      <p class="room-title" id="roomTitle">正在读取直播间信息…</p>
+      <p class="room-meta" id="roomMeta">房间号 —</p>
+    </div>
+    <div class="room-online">
+      <span class="label">实时在线</span>
+      <strong id="kpiOnline">--</strong>
+      <span class="sub" id="kpiOnlineSub">等待数据</span>
+    </div>
+  </section>
+
+  <section class="kpis">
+    <div class="card"><span class="label">本场峰值</span><strong id="kpiPeak">--</strong><span class="sub" id="kpiPeakSub">—</span></div>
+    <div class="card"><span class="label">场内观众</span><strong id="kpiTotal">--</strong><span class="sub" id="kpiTotalSub">—</span></div>
+    <div class="card"><span class="label">本场点赞</span><strong id="kpiLikes">--</strong><span class="sub" id="kpiLikesSub">—</span></div>
+    <div class="card"><span class="label">涨粉</span><strong id="kpiFans">--</strong><span class="sub" id="kpiFansSub">—</span></div>
+    <div class="card"><span class="label">平均在线</span><strong id="kpiAvg">--</strong><span class="sub" id="kpiAvgSub">—</span></div>
+    <div class="card"><span class="label">本场音浪</span><strong id="kpiDiamond">--</strong><span class="sub" id="kpiDiamondSub">—</span></div>
+    <div class="card"><span class="label">人均停留（估）</span><strong id="kpiStay">--</strong><span class="sub" id="kpiStaySub">—</span></div>
+    <div class="card"><span class="label">互动消息</span><strong id="kpiMessages">--</strong><span class="sub" id="kpiMessagesSub">—</span></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>在线人数走势</h2>
+      <span class="meta" id="chartMeta">—</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+      <p class="empty" id="chartEmpty">还没有采样点，等采集进程写入…</p>
+    </div>
+    <p class="note" id="seriesNote">每个采样点间隔由 INTERVAL 控制，默认 5 秒。</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>往期场次</h2>
+      <span class="meta" id="sessionCount">—</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>开播</th><th>时长</th><th>峰值</th><th>均值</th><th>点赞</th><th>涨粉</th></tr>
+        </thead>
+        <tbody id="sessionRows">
+          <tr><td colspan="6" class="empty-cell">暂无历史场次</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>消息吞吐</h2>
+      <span class="meta" id="methodMeta">—</span>
+    </div>
+    <ul class="methods" id="methodList">
+      <li class="empty-cell">等待 WebSocket 帧…</li>
+    </ul>
+    <p class="note">只做 method 计数；需要在线人数之外的精数字段，用 <code>collector/inspect.py</code> 打印字段号再扩展。</p>
+  </section>
+
+  <footer>
+    <p id="footNote">数据来源：无头浏览器被动接收直播间 WebSocket 帧 + 页面文本采样。数值为实采或估算，非官方口径。</p>
+  </footer>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+name: live-status
+
+# 每 10 分钟抓一次直播间数据，写进 docs/data/*.json，由 GitHub Pages 直接托管。
+# 不需要服务器：GitHub 的免费额度就够（公开仓库的 Actions 分钟数不计数）。
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-status
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装 Playwright 与 Chromium
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+
+      - name: 采一次
+        env:
+          ROOM: ${{ vars.ROOM_ID || '615189692839' }}
+        run: |
+          python tools/snapshot.py --room "$ROOM" --seconds 45 --interval 5
+
+      - name: 提交结果
+        run: |
+          git config user.name "live-status-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add docs/data
+          git diff --staged --quiet || git commit -m "snapshot: $(date -u +%FT%TZ)"
+          git push

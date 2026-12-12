@@ -1,0 +1,12 @@
+# 生产环境：静态页面 + 同源 /api 反代，SSE 必须关掉缓冲
+example.com {
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8787 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8787
+	}
+	encode gzip
+}

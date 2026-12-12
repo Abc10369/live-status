@@ -1,0 +1,3 @@
+# Web 服务只用标准库，不需要额外依赖；
+# 采集真实直播间时才需要 playwright（含 Chromium）。
+playwright>=1.44,<2

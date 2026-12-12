@@ -1,0 +1,5 @@
+data/
+!docs/data/
+__pycache__/
+*.pyc
+.env
